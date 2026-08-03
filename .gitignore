@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+.idea/
+android-tools/
+*.user
+*.suo
+*.apk
+*.aab
+*.keystore
+*.jks
