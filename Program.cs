@@ -46,18 +46,12 @@ internal sealed class MainForm : Form
     private readonly FluentComboBox previewPicker = new() { DropDownStyle = ComboBoxStyle.DropDownList, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 30, FlatStyle = FlatStyle.Flat, Dock = DockStyle.Fill, Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold), BackColor = Color.White, ForeColor = Color.FromArgb(35, 43, 56), IntegralHeight = false, DropDownHeight = 300 };
     private readonly CheckBox autoNameCheck = new() { Text = "使用图片名称", Checked = true, AutoSize = false, Size = new Size(132, 34), Anchor = AnchorStyles.Left | AnchorStyles.Top, Padding = new Padding(4, 0, 0, 0), ForeColor = Color.FromArgb(65, 76, 93), Font = new Font("Microsoft YaHei UI", 9F), CheckAlign = ContentAlignment.MiddleLeft, TextAlign = ContentAlignment.MiddleLeft };
     private readonly StepIndicator workflowSteps = new() { Dock = DockStyle.Fill, CurrentStep = 1 };
-    private readonly BuildTimeline buildTimeline = new() { Dock = DockStyle.Fill };
     private readonly BuildProgressView buildProgress = new() { Dock = DockStyle.Fill, Visible = false };
     private readonly System.Windows.Forms.Timer buildProgressTimer = new() { Interval = 500 };
-    private readonly Button installApkButton = ModernButton("安装 APK", Color.FromArgb(242, 243, 245), Color.FromArgb(160, 166, 174), "\uE896");
     private readonly TextBox log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Color.FromArgb(246, 246, 246), ForeColor = Color.FromArgb(50, 49, 48), Font = new Font("Segoe UI", 10F), Text = "等待生成…" };
     private readonly Button buildButton = ModernButton("生成 APK", Color.FromArgb(0, 103, 192), Color.White, "\uE768");
     private readonly Label validationSummary = new() { AutoSize = false, Dock = DockStyle.Fill, ForeColor = Color.FromArgb(96, 96, 96), Font = new Font("Microsoft YaHei UI", 9F), TextAlign = ContentAlignment.TopLeft };
     private readonly Label packagePreview = new() { AutoSize = false, Dock = DockStyle.Fill, ForeColor = Color.FromArgb(107, 114, 128), Font = new Font("Segoe UI", 8.5F), AutoEllipsis = true };
-    private readonly Panel resultPanel = new FluentInput { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 10, 8), Margin = new Padding(0, 8, 0, 0), Visible = false, BackColor = Color.FromArgb(235, 247, 238) };
-    private readonly Label resultPath = new() { Dock = DockStyle.Fill, AutoEllipsis = false, ForeColor = Color.FromArgb(35, 90, 50), Font = new Font("Microsoft YaHei UI", 8F), TextAlign = ContentAlignment.MiddleLeft };
-    private readonly Button openFolderButton = ModernButton("打开", Color.FromArgb(225, 240, 229), Color.FromArgb(30, 91, 50), "\uE8B7");
-    private readonly Button copyPathButton = ModernButton("复制", Color.FromArgb(225, 240, 229), Color.FromArgb(30, 91, 50), "\uE8C8");
     private readonly Button landscapeButton = ModernButton("横屏", Color.White, Color.FromArgb(53, 65, 82), "\uE7F4");
     private readonly Button portraitButton = ModernButton("竖屏", Color.White, Color.FromArgb(53, 65, 82), "\uE8A7");
     private readonly DevicePreview preview = new();
@@ -74,13 +68,10 @@ internal sealed class MainForm : Form
     private Control? readinessPanel;
     private TableLayoutPanel? headerLayout;
     private Label? headerTitleLabel;
-    private Button? previewSelectedButton;
     private Button? previewPreviousButton;
     private Button? previewNextButton;
     private string selectedBrand = "Ulefone";
     private string? detectedBrand;
-    private string? lastBuiltPath;
-    private bool lastBuiltIsDirectory;
     private bool syncingItem;
     private bool isBuilding;
     private readonly Stopwatch buildStopwatch = new();
@@ -175,9 +166,6 @@ internal sealed class MainForm : Form
         buildProgressTimer.Tick += (_, _) => RefreshBuildProgress();
         landscapeButton.Click += (_, _) => SetOrientation(true);
         portraitButton.Click += (_, _) => SetOrientation(false);
-        openFolderButton.Click += (_, _) => OpenBuildResult();
-        copyPathButton.Click += (_, _) => CopyBuildResultPath();
-        installApkButton.Click += (_, _) => MessageBox.Show("请先连接开启 USB 调试的安卓设备。设备安装功能将在下一阶段接入。", "安装 APK", MessageBoxButtons.OK, MessageBoxIcon.Information);
         DragEnter += OnFilesDragEnter;
         DragDrop += OnFilesDropped;
         SelectBrand("Ulefone");
@@ -244,7 +232,6 @@ internal sealed class MainForm : Form
 
         taskToolbarLayout.ColumnStyles[0].Width = 140;
         taskToolbarLayout.ColumnStyles[1].Width = 140;
-        taskToolbarLayout.ColumnStyles[3].Width = 96;
         selectedCountLabel.Visible = !compactWidth;
 
         previewHeaderLayout.ColumnStyles[1].Width = compactWidth ? 38 : 42;
@@ -252,9 +239,7 @@ internal sealed class MainForm : Form
         previewHeaderLayout.ColumnStyles[3].Width = compactWidth ? 38 : 42;
 
         productionBarLayout.ColumnStyles[0].Width = compactWidth ? 500 : mediumWidth ? 530 : 560;
-        productionBarLayout.ColumnStyles[2].Width = compactWidth ? 0 : mediumWidth ? 180 : 190;
-        productionBarLayout.ColumnStyles[3].Width = compactWidth ? 230 : mediumWidth ? 240 : 250;
-        if (previewSelectedButton is not null) previewSelectedButton.Visible = !compactWidth;
+        productionBarLayout.ColumnStyles[2].Width = compactWidth ? 230 : mediumWidth ? 240 : 250;
 
         leftColumnLayout.RowStyles[0].Height = compactHeight ? 60 : 66;
         leftColumnLayout.RowStyles[2].Height = 244;
@@ -450,23 +435,21 @@ internal sealed class MainForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 244));
 
-        var toolbar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = new Padding(0, 0, 0, 8), BackColor = Color.White };
+        var toolbar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0, 0, 0, 8), BackColor = Color.White };
         taskToolbarLayout = toolbar;
         toolbar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
         var choose = ModernButton("导入图片", Color.FromArgb(0, 103, 204), Color.White, "\uE91B");
         var folder = ModernButton("导入目录", Color.FromArgb(246, 248, 250), Color.FromArgb(53, 65, 82), "\uE8B7");
-        var refresh = ModernButton("刷新", Color.White, Color.FromArgb(53, 65, 82), "\uE72C");
-        choose.Dock = folder.Dock = refresh.Dock = DockStyle.Fill;
-        choose.Margin = new Padding(0, 4, 4, 4); folder.Margin = new Padding(4, 4, 4, 4); refresh.Margin = new Padding(4, 4, 0, 4);
-        choose.Click += SelectImage; folder.Click += SelectImageFolder; refresh.Click += (_, _) => RefreshTaskGrid(activeItemIndex);
+        choose.Dock = folder.Dock = DockStyle.Fill;
+        choose.Margin = new Padding(0, 4, 4, 4); folder.Margin = new Padding(4, 4, 4, 4);
+        choose.Click += SelectImage; folder.Click += SelectImageFolder;
         var counts = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(8, 17, 0, 0), BackColor = Color.White };
         taskCountLabel.Margin = new Padding(0, 0, 10, 0); selectedCountLabel.Margin = new Padding(0);
         counts.Controls.Add(taskCountLabel); counts.Controls.Add(selectedCountLabel);
-        toolbar.Controls.Add(choose, 0, 0); toolbar.Controls.Add(folder, 1, 0); toolbar.Controls.Add(counts, 2, 0); toolbar.Controls.Add(refresh, 3, 0);
+        toolbar.Controls.Add(choose, 0, 0); toolbar.Controls.Add(folder, 1, 0); toolbar.Controls.Add(counts, 2, 0);
         layout.Controls.Add(toolbar, 0, 0);
 
         var taskShell = new FluentInput { Dock = DockStyle.Fill, Padding = new Padding(1), Margin = new Padding(0, 0, 0, 8), BackColor = Color.White };
@@ -514,92 +497,6 @@ internal sealed class MainForm : Form
         return card;
     }
 
-    private Control BuildImportCard()
-    {
-        var card = CardPanel();
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 16, 28, 14), ColumnCount = 1, RowCount = 6 };
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 154));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-        grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        grid.Controls.Add(SectionTitle("①", "导入图片"), 0, 0);
-
-        var dropZone = new DropZonePanel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 8) };
-        dropZone.Click += SelectImage;
-        grid.Controls.Add(dropZone, 0, 1);
-
-        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
-        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36)); actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36)); actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
-        var choose = ModernButton("选择图片", Color.FromArgb(0, 103, 204), Color.White, "\uE91B");
-        var folder = ModernButton("批量导入", Color.White, Color.FromArgb(53, 65, 82), "\uE8B7");
-        var clear = ModernButton("清空", Color.White, Color.FromArgb(53, 65, 82), "\uE74D");
-        choose.Dock = folder.Dock = clear.Dock = DockStyle.Fill; choose.Margin = new Padding(0, 4, 7, 4); folder.Margin = new Padding(7, 4, 7, 4); clear.Margin = new Padding(7, 4, 0, 4);
-        choose.Click += SelectImage; folder.Click += SelectImageFolder; clear.Click += ClearTasks;
-        actions.Controls.Add(choose, 0, 0); actions.Controls.Add(folder, 1, 0); actions.Controls.Add(clear, 2, 0);
-        grid.Controls.Add(actions, 0, 2);
-
-        var summary = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
-        summary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); summary.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
-        taskCountLabel.Anchor = AnchorStyles.Left;
-        var previewAll = ModernButton("预览全部", Color.FromArgb(248, 250, 252), Color.FromArgb(0, 94, 184), "\uE76C"); previewAll.Dock = DockStyle.Fill; previewAll.Margin = new Padding(0, 4, 0, 4); previewAll.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
-        previewAll.Click += (_, _) => { if (batchItems.Count > 0) SelectTask(0); };
-        summary.Controls.Add(taskCountLabel, 0, 0); summary.Controls.Add(previewAll, 1, 0);
-        grid.Controls.Add(summary, 0, 3);
-
-        var taskShell = new FluentInput { Dock = DockStyle.Fill, Padding = new Padding(1), Margin = new Padding(0, 0, 0, 4), BackColor = Color.White };
-        taskGrid.Dock = DockStyle.Fill; taskShell.Controls.Add(taskGrid); grid.Controls.Add(taskShell, 0, 4);
-
-        var pager = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
-        pager.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); pager.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 38)); pager.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 38));
-        var previous = ModernButton("", Color.FromArgb(248, 250, 252), Color.FromArgb(53, 65, 82), "\uE76B");
-        var next = ModernButton("", Color.FromArgb(248, 250, 252), Color.FromArgb(53, 65, 82), "\uE76C");
-        previous.Dock = next.Dock = DockStyle.Fill; previous.Margin = new Padding(0, 3, 4, 0); next.Margin = new Padding(4, 3, 0, 0);
-        previous.Click += (_, _) => SelectRelativeTask(-1); next.Click += (_, _) => SelectRelativeTask(1);
-        pager.Controls.Add(previous, 1, 0); pager.Controls.Add(next, 2, 0); grid.Controls.Add(pager, 0, 5);
-        card.Controls.Add(grid); return card;
-    }
-
-    private Control BuildConfigCard()
-    {
-        var card = CardPanel();
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28, 14, 28, 35), ColumnCount = 1, RowCount = 11 };
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 42)); grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 18)); grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 18)); grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 74)); grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 18));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 54)); grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 40)); grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52)); grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        grid.Controls.Add(SectionTitle("②", "基本信息"), 0, 0);
-        grid.Controls.Add(FieldLabel("APP 名称"), 0, 1);
-        var nameRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
-        nameRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); nameRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
-        appName.ReadOnly = autoNameCheck.Checked;
-        Control nameShell = TextInputShell(appName); nameShell.Dock = DockStyle.Top; nameShell.Height = 38; nameShell.Margin = new Padding(0, 5, 8, 0);
-        autoNameCheck.Margin = new Padding(0, 14, 0, 0);
-        nameRow.Controls.Add(nameShell, 0, 0); nameRow.Controls.Add(autoNameCheck, 1, 0); grid.Controls.Add(nameRow, 0, 2);
-        grid.Controls.Add(FieldLabel("品牌"), 0, 3);
-        var brands = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0) };
-        brands.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); brands.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        rugoneCard.Margin = new Padding(0, 5, 8, 0); ulefoneCard.Margin = new Padding(8, 5, 0, 0);
-        brands.Controls.Add(rugoneCard, 0, 0); brands.Controls.Add(ulefoneCard, 1, 0); grid.Controls.Add(brands, 0, 4);
-        brands.Layout += (_, _) =>
-        {
-            int cardHeight = Math.Min(46, Math.Max(30, brands.ClientSize.Height - 12));
-            rugoneCard.MaximumSize = new Size(0, cardHeight);
-            ulefoneCard.MaximumSize = new Size(0, cardHeight);
-        };
-        grid.Controls.Add(FieldLabel("输出目录"), 0, 5);
-        grid.Controls.Add(PathInputWithButton(outputPath, "更改", "\uE8B7", SelectOutput), 0, 6);
-        var advanced = ModernButton("高级设置", Color.White, Color.FromArgb(53, 65, 82), "\uE70D");
-        advanced.Dock = DockStyle.Fill; advanced.Margin = new Padding(0, 4, 0, 4);
-        advanced.Click += (_, _) => MessageBox.Show("当前默认配置：沉浸式全屏、保持常亮、图片完整显示。", "高级设置", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        grid.Controls.Add(advanced, 0, 7);
-        validationSummary.Visible = false; packagePreview.Visible = false; selectedPathLabel.Visible = false;
-        buildButton.Dock = DockStyle.Fill; buildButton.Margin = new Padding(0, 4, 0, 3); grid.Controls.Add(buildButton, 0, 9);
-        grid.Controls.Add(new Label { Text = "平板支持 180° 翻转  ·  手机锁定竖屏", ForeColor = Color.FromArgb(104, 112, 125), AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter }, 0, 10);
-        card.Controls.Add(grid); return card;
-    }
-
     private Control BuildRightColumn()
     {
         return BuildPreviewCard();
@@ -630,11 +527,10 @@ internal sealed class MainForm : Form
     private Control BuildProductionBar()
     {
         var card = CardPanel();
-        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(20, 14, 20, 14), BackColor = Color.White };
+        var bar = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Padding = new Padding(20, 14, 20, 14), BackColor = Color.White };
         productionBarLayout = bar;
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 560));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 190));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 250));
 
         var output = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = new Padding(0) };
@@ -661,44 +557,14 @@ internal sealed class MainForm : Form
         statusHost.Controls.Add(readiness);
         bar.Controls.Add(statusHost, 1, 0);
 
-        var previewSelected = ModernButton("预览 APK", Color.White, Color.FromArgb(53, 65, 82), "\uE768");
-        previewSelectedButton = previewSelected;
-        previewSelected.Dock = DockStyle.Top; previewSelected.Height = 56; previewSelected.Margin = new Padding(8, 0, 8, 0); previewSelected.Click += (_, _) => preview.Focus();
-        bar.Controls.Add(previewSelected, 2, 0);
         var buildArea = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(12, 0, 0, 0) };
         buildArea.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); buildArea.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         buildButton.Dock = DockStyle.Top; buildButton.Height = 56; buildButton.Margin = new Padding(0);
         buildArea.Controls.Add(buildButton, 0, 0);
         buildArea.Controls.Add(orientationHintLabel, 0, 1);
-        bar.Controls.Add(buildArea, 3, 0);
+        bar.Controls.Add(buildArea, 2, 0);
         card.Controls.Add(bar);
         return card;
-    }
-
-    private Control BuildLogCard()
-    {
-        var card = CardPanel();
-        var grid = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16, 17, 16, 16), ColumnCount = 1, RowCount = 4 };
-        grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 38)); grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 1)); grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
-        grid.Controls.Add(new Label { Text = "生成日志", Font = new Font("Segoe UI", 11F, FontStyle.Bold), ForeColor = Color.FromArgb(25, 30, 38), AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
-        grid.Controls.Add(buildTimeline, 0, 1);
-        grid.Controls.Add(new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(230, 233, 238), Margin = new Padding(0) }, 0, 2);
-        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
-        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 184)); actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
-        openFolderButton.Text = "打开输出目录"; openFolderButton.BackColor = Color.White; openFolderButton.ForeColor = Color.FromArgb(53, 65, 82);
-        openFolderButton.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
-        installApkButton.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
-        openFolderButton.Dock = DockStyle.Fill; openFolderButton.Margin = new Padding(0, 6, 8, 0); installApkButton.Dock = DockStyle.Fill; installApkButton.Margin = new Padding(8, 6, 0, 0); installApkButton.Enabled = false;
-        actions.Controls.Add(openFolderButton, 1, 0); actions.Controls.Add(installApkButton, 2, 0); grid.Controls.Add(actions, 0, 3);
-        card.Controls.Add(grid); return card;
-    }
-
-    private static Control SectionTitle(string number, string title)
-    {
-        var panel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-        panel.Controls.Add(new StepBadge { Text = number, Location = new Point(0, 4), Size = new Size(26, 26) });
-        panel.Controls.Add(new Label { Text = title, AutoSize = true, Font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold), ForeColor = Color.FromArgb(31, 39, 51), Location = new Point(38, 5) });
-        return panel;
     }
 
     private static Panel CardPanel() => new FluentCard { Dock = DockStyle.Fill, Padding = new Padding(1) };
@@ -847,7 +713,6 @@ internal sealed class MainForm : Form
         int firstNewIndex = batchItems.Count;
         batchItems.AddRange(loaded);
         RefreshTaskGrid(firstNewIndex);
-        resultPanel.Visible = false;
         if (invalid.Count > 0)
             MessageBox.Show($"已新增 {loaded.Count} 个任务，另有 {invalid.Count} 个文件无法读取：\n{string.Join("\n", invalid.Take(6))}", "部分图片未导入", MessageBoxButtons.OK, MessageBoxIcon.Information);
         UpdateValidation();
@@ -1061,29 +926,6 @@ internal sealed class MainForm : Form
         appName.Text = ProductNameFromFile(imagePath.Text);
     }
 
-    private void RemoveSelectedTasks(object? sender, EventArgs e)
-    {
-        if (isBuilding) return;
-        var indexes = taskGrid.SelectedRows.Cast<DataGridViewRow>().Select(row => row.Index).Where(index => index >= 0 && index < batchItems.Count).Distinct().OrderByDescending(index => index).ToList();
-        if (indexes.Count == 0 && activeItemIndex >= 0) indexes.Add(activeItemIndex);
-        if (indexes.Count == 0) return;
-        int next = Math.Max(0, indexes.Min() - 1);
-        foreach (int index in indexes) batchItems.RemoveAt(index);
-        RefreshTaskGrid(next);
-        resultPanel.Visible = false;
-        UpdateValidation();
-    }
-
-    private void ClearTasks(object? sender, EventArgs e)
-    {
-        if (isBuilding) return;
-        if (batchItems.Count == 0) return;
-        batchItems.Clear();
-        RefreshTaskGrid();
-        resultPanel.Visible = false;
-        UpdateValidation();
-    }
-
     private void ResetEmptyState()
     {
         activeItemIndex = -1;
@@ -1136,14 +978,9 @@ internal sealed class MainForm : Form
         if (!ValidateBuildResources(out string resourceError)) { MessageBox.Show(resourceError, "生成工具不完整", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
         List<BatchItem> items = batchItems.Where(item => item.Include).Select(item => item.Clone()).ToList();
         string selectedOutput = outputPath.Text;
-        buildButton.Enabled = false; isBuilding = true; taskGrid.Enabled = false; resultPanel.Visible = false; log.Clear();
+        buildButton.Enabled = false; isBuilding = true; taskGrid.Enabled = false; log.Clear();
         StartBuildProgress(items);
         workflowSteps.CurrentStep = 3;
-        buildTimeline.Reset();
-        buildTimeline.SetStep(0, TimelineState.Success, DateTime.Now.ToString("HH:mm:ss"));
-        buildTimeline.SetStep(1, TimelineState.Success, DateTime.Now.ToString("HH:mm:ss"));
-        buildTimeline.SetStep(2, TimelineState.Success, DateTime.Now.ToString("HH:mm:ss"));
-        buildTimeline.SetStep(3, TimelineState.Active, DateTime.Now.ToString("HH:mm:ss"));
         foreach (BatchItem item in batchItems) item.BuildState = item.Include ? "等待" : string.Empty;
         UpdateTaskStatuses();
         Append(items.Count == 1 ? $"正在准备生成 {items[0].Name}…" : $"已加入 {items.Count} 个任务，开始批量生成 APK…");
@@ -1183,14 +1020,6 @@ internal sealed class MainForm : Form
                 }
             }
 
-            if (completed.Count > 0) ShowBuildResult(completed, failures, selectedOutput);
-            if (completed.Count > 0)
-            {
-                buildTimeline.SetStep(3, TimelineState.Success, DateTime.Now.ToString("HH:mm:ss"));
-                buildTimeline.SetStep(4, TimelineState.Success, DateTime.Now.ToString("HH:mm:ss"));
-                buildTimeline.SetStep(5, failures.Count == 0 ? TimelineState.Success : TimelineState.Warning, DateTime.Now.ToString("HH:mm:ss"));
-            }
-            else buildTimeline.SetStep(3, TimelineState.Failed, DateTime.Now.ToString("HH:mm:ss"));
             if (failures.Count > 0)
                 MessageBox.Show($"批量任务已完成：成功 {completed.Count} 个，失败 {failures.Count} 个。\n\n{string.Join("\n", failures.Take(5))}", "批量生成结果", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
@@ -1400,7 +1229,6 @@ internal sealed class MainForm : Form
         previewPicker.Enabled = hasItems;
         if (previewPreviousButton is not null) previewPreviousButton.Enabled = hasItems;
         if (previewNextButton is not null) previewNextButton.Enabled = hasItems;
-        if (previewSelectedButton is not null) previewSelectedButton.Enabled = hasItems;
         if (!isBuilding) buildButton.Text = selectedCount > 1 ? $"生成 {selectedCount} 个 APK" : "生成 APK";
         validationSummary.Text = ready
             ? (selectedCount > 1 ? $"✓ 已选择 {selectedCount} 个产品，将输出 {selectedCount} 个 APK" : "✓ 图片、名称、品牌、方向与输出目录均已就绪")
@@ -1409,30 +1237,6 @@ internal sealed class MainForm : Form
         string name = appName.Text.Trim();
         packagePreview.Text = name.Length == 0 ? "选择图片后将自动生成独立包名" : (batchItems.Count > 1 ? $"当前：{name}  ·  " : "独立包名  ") + CreateApplicationId(selectedBrand, name);
         if (!isBuilding) workflowSteps.CurrentStep = 1;
-    }
-    private void ShowBuildResult(List<string> apkPaths, List<string> failures, string selectedOutput)
-    {
-        lastBuiltIsDirectory = apkPaths.Count > 1;
-        lastBuiltPath = lastBuiltIsDirectory ? selectedOutput : apkPaths[0];
-        resultPath.Text = failures.Count == 0
-            ? (apkPaths.Count == 1 ? "✓ 生成完成  ·  " + apkPaths[0] : $"✓ 已生成 {apkPaths.Count} 个 APK  ·  {selectedOutput}")
-            : $"已生成 {apkPaths.Count} 个，失败 {failures.Count} 个  ·  {selectedOutput}";
-        resultPanel.Visible = true;
-    }
-    private void OpenBuildResult()
-    {
-        if (lastBuiltPath is null) return;
-        if (lastBuiltIsDirectory)
-        {
-            if (Directory.Exists(lastBuiltPath)) Process.Start(new ProcessStartInfo(lastBuiltPath) { UseShellExecute = true });
-            return;
-        }
-        if (File.Exists(lastBuiltPath)) Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{lastBuiltPath}\"") { UseShellExecute = true });
-    }
-    private void CopyBuildResultPath()
-    {
-        if (lastBuiltPath is null) return;
-        Clipboard.SetText(lastBuiltPath); resultPath.Text = "✓ 已复制路径  ·  " + lastBuiltPath;
     }
     private static void Replace(string file, params (string Key, string Value)[] values) { string text = File.ReadAllText(file); foreach (var value in values) text = text.Replace(value.Key, value.Value); File.WriteAllText(file, text, new UTF8Encoding(false)); }
     private static void RequireDirectory(string path, string name) { if (!Directory.Exists(path)) throw new DirectoryNotFoundException($"找不到{name}：{path}"); }
@@ -1669,25 +1473,6 @@ internal sealed class DevicePreview : Control
     private static GraphicsPath RoundedPath(Rectangle rectangle, int radius) { var path = new GraphicsPath(); int d = radius * 2; path.AddArc(rectangle.X, rectangle.Y, d, d, 180, 90); path.AddArc(rectangle.Right - d, rectangle.Y, d, d, 270, 90); path.AddArc(rectangle.Right - d, rectangle.Bottom - d, d, d, 0, 90); path.AddArc(rectangle.X, rectangle.Bottom - d, d, d, 90, 90); path.CloseFigure(); return path; }
 }
 
-internal sealed class StepBadge : Control
-{
-    public StepBadge()
-    {
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
-        BackColor = Color.Transparent;
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        Rectangle circle = new(2, 2, Math.Max(1, Width - 5), Math.Max(1, Height - 5));
-        using var pen = new Pen(Color.FromArgb(139, 149, 162), 1.4F);
-        e.Graphics.DrawEllipse(pen, circle);
-        using var font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        TextRenderer.DrawText(e.Graphics, Text, font, circle, Color.FromArgb(91, 101, 116), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-    }
-}
-
 internal sealed class StepIndicator : Control
 {
     private int currentStep = 1;
@@ -1729,39 +1514,6 @@ internal sealed class StepIndicator : Control
         }
     }
 }
-
-internal sealed class DropZonePanel : Panel
-{
-    private bool hovered;
-    public DropZonePanel()
-    {
-        Cursor = Cursors.Hand; BackColor = Color.White; TabStop = true; AccessibleRole = AccessibleRole.PushButton; AccessibleName = "拖放或选择产品图片";
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
-    }
-    protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
-    protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode is Keys.Enter or Keys.Space) { OnClick(EventArgs.Empty); e.Handled = true; } base.OnKeyDown(e); }
-    protected override void OnPaintBackground(PaintEventArgs e)
-    {
-        e.Graphics.Clear(Color.White); e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        Rectangle box = new(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
-        using var fill = new SolidBrush(hovered ? Color.FromArgb(245, 250, 255) : Color.White); e.Graphics.FillRoundedRectangle(fill, box, 10);
-        using var border = new Pen(hovered ? Color.FromArgb(0, 103, 204) : Color.FromArgb(207, 214, 224), 1.4F) { DashStyle = DashStyle.Dash };
-        e.Graphics.DrawRoundedRectangle(border, box, 10);
-    }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        base.OnPaint(e); Color accent = Color.FromArgb(0, 103, 204);
-        using var iconFont = new Font("Segoe Fluent Icons", 30F, FontStyle.Regular);
-        using var titleFont = new Font("Microsoft YaHei UI", 11.5F, FontStyle.Bold);
-        using var subFont = new Font("Microsoft YaHei UI", 9F);
-        TextRenderer.DrawText(e.Graphics, "\uE91B", iconFont, new Rectangle(0, 12, Width, 38), accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        TextRenderer.DrawText(e.Graphics, "拖拽图片到这里", titleFont, new Rectangle(0, 54, Width, 26), Color.FromArgb(43, 51, 63), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        TextRenderer.DrawText(e.Graphics, "支持 JPG / PNG，推荐 1080×2352 或更高分辨率", subFont, new Rectangle(8, 82, Width - 16, 22), Color.FromArgb(135, 144, 157), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
-    }
-}
-
-internal enum TimelineState { Pending, Active, Success, Warning, Failed }
 
 internal sealed class BuildProgressView : Control
 {
@@ -1811,40 +1563,6 @@ internal sealed class BuildProgressView : Control
             Rectangle fill = new(track.X, track.Y, Math.Min(track.Width, fillWidth), track.Height);
             using var fillBrush = new SolidBrush(accent);
             e.Graphics.FillRoundedRectangle(fillBrush, fill, 4);
-        }
-    }
-}
-
-internal sealed class BuildTimeline : Control
-{
-    private readonly string[] labels = ["读取图片", "创建工程结构", "写入资源文件", "打包 APK", "签名 APK", "生成完成"];
-    private readonly TimelineState[] states = new TimelineState[6];
-    private readonly string[] times = ["等待中", "等待中", "等待中", "等待中", "等待中", "等待中"];
-
-    public BuildTimeline()
-    {
-        BackColor = Color.White;
-        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-    }
-    public void Reset() { Array.Fill(states, TimelineState.Pending); for (int i = 0; i < times.Length; i++) times[i] = "等待中"; Invalidate(); }
-    public void SetStep(int index, TimelineState state, string? time = null) { if (index < 0 || index >= states.Length) return; states[index] = state; times[index] = time ?? (state == TimelineState.Pending ? "等待中" : DateTime.Now.ToString("HH:mm:ss")); Invalidate(); }
-    protected override void OnPaintBackground(PaintEventArgs e) => e.Graphics.Clear(Color.White);
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        int rowHeight = Math.Max(25, Height / labels.Length);
-        using var font = new Font("Microsoft YaHei UI", 9.5F);
-        using var timeFont = new Font("Segoe UI", 8.5F);
-        for (int index = 0; index < labels.Length; index++)
-        {
-            int y = index * rowHeight + rowHeight / 2;
-            Color color = states[index] switch { TimelineState.Success => Color.FromArgb(20, 156, 79), TimelineState.Active => Color.FromArgb(0, 103, 204), TimelineState.Warning => Color.FromArgb(214, 136, 21), TimelineState.Failed => Color.FromArgb(198, 48, 55), _ => Color.FromArgb(183, 190, 199) };
-            using var brush = new SolidBrush(color); e.Graphics.FillEllipse(brush, 2, y - 6, 12, 12);
-            string mark = states[index] == TimelineState.Success ? "✓" : states[index] == TimelineState.Failed ? "×" : states[index] == TimelineState.Active ? "•" : "−";
-            using var markFont = new Font("Segoe UI", 7.5F, FontStyle.Bold);
-            TextRenderer.DrawText(e.Graphics, mark, markFont, new Rectangle(2, y - 7, 12, 14), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            TextRenderer.DrawText(e.Graphics, labels[index], font, new Rectangle(24, y - rowHeight / 2, Math.Max(80, Width - 160), rowHeight), Color.FromArgb(56, 64, 77), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-            TextRenderer.DrawText(e.Graphics, times[index], timeFont, new Rectangle(Math.Max(100, Width - 118), y - rowHeight / 2, 112, rowHeight), states[index] == TimelineState.Pending ? Color.FromArgb(157, 164, 174) : Color.FromArgb(110, 119, 132), TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }
 }
