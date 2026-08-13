@@ -47,6 +47,8 @@ internal sealed class MainForm : Form
     private readonly CheckBox autoNameCheck = new() { Text = "使用图片名称", Checked = true, AutoSize = false, Size = new Size(132, 34), Anchor = AnchorStyles.Left | AnchorStyles.Top, Padding = new Padding(4, 0, 0, 0), ForeColor = Color.FromArgb(65, 76, 93), Font = new Font("Microsoft YaHei UI", 9F), CheckAlign = ContentAlignment.MiddleLeft, TextAlign = ContentAlignment.MiddleLeft };
     private readonly StepIndicator workflowSteps = new() { Dock = DockStyle.Fill, CurrentStep = 1 };
     private readonly BuildTimeline buildTimeline = new() { Dock = DockStyle.Fill };
+    private readonly BuildProgressView buildProgress = new() { Dock = DockStyle.Fill, Visible = false };
+    private readonly System.Windows.Forms.Timer buildProgressTimer = new() { Interval = 500 };
     private readonly Button installApkButton = ModernButton("安装 APK", Color.FromArgb(242, 243, 245), Color.FromArgb(160, 166, 174), "\uE896");
     private readonly TextBox log = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Color.FromArgb(246, 246, 246), ForeColor = Color.FromArgb(50, 49, 48), Font = new Font("Segoe UI", 10F), Text = "等待生成…" };
     private readonly Button buildButton = ModernButton("生成 APK", Color.FromArgb(0, 103, 192), Color.White, "\uE768");
@@ -69,6 +71,7 @@ internal sealed class MainForm : Form
     private TableLayoutPanel? taskToolbarLayout;
     private TableLayoutPanel? previewHeaderLayout;
     private TableLayoutPanel? productionBarLayout;
+    private Control? readinessPanel;
     private TableLayoutPanel? headerLayout;
     private Label? headerTitleLabel;
     private Button? previewSelectedButton;
@@ -80,6 +83,12 @@ internal sealed class MainForm : Form
     private bool lastBuiltIsDirectory;
     private bool syncingItem;
     private bool isBuilding;
+    private readonly Stopwatch buildStopwatch = new();
+    private TimeSpan currentTaskStartedAt;
+    private int buildProgressTotal;
+    private int buildProgressCompleted;
+    private string buildProgressCurrentName = string.Empty;
+    private double estimatedSecondsPerItem = 45D;
     private int activeItemIndex = -1;
 
     public MainForm()
@@ -163,6 +172,7 @@ internal sealed class MainForm : Form
         taskGrid.DataError += (_, _) => { };
         taskGrid.Paint += PaintTaskGridEmptyState;
         buildButton.Click += async (_, _) => await BuildApkAsync();
+        buildProgressTimer.Tick += (_, _) => RefreshBuildProgress();
         landscapeButton.Click += (_, _) => SetOrientation(true);
         portraitButton.Click += (_, _) => SetOrientation(false);
         openFolderButton.Click += (_, _) => OpenBuildResult();
@@ -639,13 +649,17 @@ internal sealed class MainForm : Form
         bar.Controls.Add(output, 0, 0);
 
         var readiness = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = new Padding(22, 0, 12, 0) };
+        readinessPanel = readiness;
         readiness.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 36)); readiness.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         readiness.RowStyles.Add(new RowStyle(SizeType.Percent, 52)); readiness.RowStyles.Add(new RowStyle(SizeType.Percent, 48));
         var readyMark = new Label { Text = "✓", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(25, 145, 75), Font = new Font("Segoe UI", 16F, FontStyle.Bold) };
         readySummaryLabel.Anchor = AnchorStyles.Left | AnchorStyles.Bottom; readyDetailsLabel.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         readiness.Controls.Add(readyMark, 0, 0); readiness.SetRowSpan(readyMark, 2);
         readiness.Controls.Add(readySummaryLabel, 1, 0); readiness.Controls.Add(readyDetailsLabel, 1, 1);
-        bar.Controls.Add(readiness, 1, 0);
+        var statusHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Margin = new Padding(0) };
+        statusHost.Controls.Add(buildProgress);
+        statusHost.Controls.Add(readiness);
+        bar.Controls.Add(statusHost, 1, 0);
 
         var previewSelected = ModernButton("预览 APK", Color.White, Color.FromArgb(53, 65, 82), "\uE768");
         previewSelectedButton = previewSelected;
@@ -1123,6 +1137,7 @@ internal sealed class MainForm : Form
         List<BatchItem> items = batchItems.Where(item => item.Include).Select(item => item.Clone()).ToList();
         string selectedOutput = outputPath.Text;
         buildButton.Enabled = false; isBuilding = true; taskGrid.Enabled = false; resultPanel.Visible = false; log.Clear();
+        StartBuildProgress(items);
         workflowSteps.CurrentStep = 3;
         buildTimeline.Reset();
         buildTimeline.SetStep(0, TimelineState.Success, DateTime.Now.ToString("HH:mm:ss"));
@@ -1139,6 +1154,9 @@ internal sealed class MainForm : Form
             for (int index = 0; index < items.Count; index++)
             {
                 BatchItem item = items[index];
+                buildProgressCurrentName = item.Name;
+                currentTaskStartedAt = buildStopwatch.Elapsed;
+                RefreshBuildProgress();
                 buildButton.Text = items.Count == 1 ? "正在生成…" : $"正在生成 {index + 1}/{items.Count}…";
                 SetBuildState(item.Path, "生成中");
                 Append($"\r\n[{index + 1}/{items.Count}] {item.Name}");
@@ -1154,6 +1172,15 @@ internal sealed class MainForm : Form
                     SetBuildState(item.Path, "失败");
                     Append($"生成失败：{item.Name}\r\n{ex.Message}");
                 }
+                finally
+                {
+                    buildProgressCompleted = index + 1;
+                    double actualAverage = buildStopwatch.Elapsed.TotalSeconds / Math.Max(1, buildProgressCompleted);
+                    estimatedSecondsPerItem = Math.Max(5D, actualAverage);
+                    buildProgressCurrentName = index + 1 < items.Count ? items[index + 1].Name : "正在完成最后检查";
+                    currentTaskStartedAt = buildStopwatch.Elapsed;
+                    RefreshBuildProgress();
+                }
             }
 
             if (completed.Count > 0) ShowBuildResult(completed, failures, selectedOutput);
@@ -1167,7 +1194,64 @@ internal sealed class MainForm : Form
             if (failures.Count > 0)
                 MessageBox.Show($"批量任务已完成：成功 {completed.Count} 个，失败 {failures.Count} 个。\n\n{string.Join("\n", failures.Take(5))}", "批量生成结果", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-        finally { isBuilding = false; taskGrid.Enabled = true; UpdateValidation(); }
+        finally
+        {
+            isBuilding = false;
+            taskGrid.Enabled = true;
+            FinishBuildProgress(completed.Count, failures.Count);
+            UpdateValidation();
+        }
+    }
+
+    private void StartBuildProgress(IReadOnlyList<BatchItem> items)
+    {
+        buildProgressTotal = Math.Max(1, items.Count);
+        buildProgressCompleted = 0;
+        buildProgressCurrentName = items.Count > 0 ? items[0].Name : "准备构建";
+        estimatedSecondsPerItem = 45D;
+        currentTaskStartedAt = TimeSpan.Zero;
+        buildStopwatch.Restart();
+        if (readinessPanel is not null) readinessPanel.Visible = false;
+        buildProgress.Visible = true;
+        buildProgress.BringToFront();
+        buildProgressTimer.Start();
+        RefreshBuildProgress();
+    }
+
+    private void RefreshBuildProgress()
+    {
+        if (!isBuilding || buildProgressTotal <= 0) return;
+        double currentElapsed = Math.Max(0D, (buildStopwatch.Elapsed - currentTaskStartedAt).TotalSeconds);
+        double currentFraction = buildProgressCompleted >= buildProgressTotal
+            ? 0D
+            : Math.Min(0.92D, currentElapsed / Math.Max(1D, estimatedSecondsPerItem));
+        double progress = Math.Min(99D, (buildProgressCompleted + currentFraction) / buildProgressTotal * 100D);
+        int currentNumber = Math.Min(buildProgressTotal, buildProgressCompleted + 1);
+        double remaining = buildProgressCompleted >= buildProgressTotal
+            ? 0D
+            : Math.Max(0D, estimatedSecondsPerItem - currentElapsed) + Math.Max(0, buildProgressTotal - buildProgressCompleted - 1) * estimatedSecondsPerItem;
+        string title = $"正在生成 {currentNumber}/{buildProgressTotal}  ·  {buildProgressCurrentName}";
+        string detail = $"{Math.Round(progress):0}%  ·  已用 {FormatDuration(buildStopwatch.Elapsed)}  ·  预计剩余 {FormatDuration(TimeSpan.FromSeconds(remaining))}";
+        buildProgress.SetProgress((int)Math.Round(progress), title, detail, false);
+    }
+
+    private void FinishBuildProgress(int succeeded, int failed)
+    {
+        buildProgressTimer.Stop();
+        buildStopwatch.Stop();
+        string title = failed == 0 ? $"生成完成  ·  {succeeded} 个 APK" : $"任务完成  ·  成功 {succeeded}  失败 {failed}";
+        string detail = $"总用时 {FormatDuration(buildStopwatch.Elapsed)}  ·  剩余 00:00";
+        buildProgress.SetProgress(100, title, detail, failed > 0);
+        buildProgress.Visible = true;
+        if (readinessPanel is not null) readinessPanel.Visible = false;
+    }
+
+    private static string FormatDuration(TimeSpan duration)
+    {
+        int totalSeconds = Math.Max(0, (int)Math.Ceiling(duration.TotalSeconds));
+        return totalSeconds >= 3600
+            ? $"{totalSeconds / 3600:00}:{totalSeconds % 3600 / 60:00}:{totalSeconds % 60:00}"
+            : $"{totalSeconds / 60:00}:{totalSeconds % 60:00}";
     }
 
     private void SetBuildState(string path, string state)
@@ -1678,6 +1762,58 @@ internal sealed class DropZonePanel : Panel
 }
 
 internal enum TimelineState { Pending, Active, Success, Warning, Failed }
+
+internal sealed class BuildProgressView : Control
+{
+    private int progress;
+    private string title = "等待生成";
+    private string detail = "0%  ·  预计剩余 --:--";
+    private bool warning;
+
+    public BuildProgressView()
+    {
+        BackColor = Color.White;
+        AccessibleRole = AccessibleRole.ProgressBar;
+        AccessibleName = "APK 生成进度";
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+    }
+
+    public void SetProgress(int value, string heading, string description, bool hasWarning)
+    {
+        progress = Math.Clamp(value, 0, 100);
+        title = heading;
+        detail = description;
+        warning = hasWarning;
+        AccessibleDescription = $"{title}，{detail}";
+        Invalidate();
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e) => e.Graphics.Clear(Color.White);
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        Color accent = warning ? Color.FromArgb(214, 136, 21) : Color.FromArgb(0, 103, 204);
+        using var titleFont = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
+        using var detailFont = new Font("Segoe UI", 8.5F);
+        Rectangle titleArea = new(8, 7, Math.Max(1, Width - 16), 25);
+        Rectangle detailArea = new(8, 31, Math.Max(1, Width - 16), 22);
+        TextRenderer.DrawText(e.Graphics, title, titleFont, titleArea, Color.FromArgb(43, 52, 67), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(e.Graphics, detail, detailFont, detailArea, Color.FromArgb(96, 108, 124), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+
+        int barTop = Math.Max(57, Height - 18);
+        Rectangle track = new(8, barTop, Math.Max(1, Width - 16), 8);
+        using var trackBrush = new SolidBrush(Color.FromArgb(229, 235, 242));
+        e.Graphics.FillRoundedRectangle(trackBrush, track, 4);
+        if (progress > 0)
+        {
+            int fillWidth = Math.Max(8, (int)Math.Round(track.Width * progress / 100D));
+            Rectangle fill = new(track.X, track.Y, Math.Min(track.Width, fillWidth), track.Height);
+            using var fillBrush = new SolidBrush(accent);
+            e.Graphics.FillRoundedRectangle(fillBrush, fill, 4);
+        }
+    }
+}
 
 internal sealed class BuildTimeline : Control
 {
