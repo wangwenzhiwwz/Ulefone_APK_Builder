@@ -3,6 +3,16 @@ obj/
 .vs/
 .idea/
 android-tools/
+publish*/
+*.log
+*.pdb
+design-qa*
+layout-qa*
+audit-*
+reference-normalized.png
+single-file-first-run.png
+assets/*
+!assets/app-icon.png
 *.user
 *.suo
 *.apk
