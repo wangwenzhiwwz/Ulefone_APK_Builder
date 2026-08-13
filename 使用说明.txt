@@ -1,6 +1,6 @@
 Ulefone / RugOne APK 批量生成工具
 
-1. 双击“APK生成工具.exe”。
+1. 双击“Ulefone_APK_Builder.exe”。
 2. 点击“导入图片”多选文件，或点击“导入文件夹”一次载入整个文件夹。
 3. 在任务表中直接修改 APP 名称和品牌；点击任意一行可切换右侧预览。
 4. 检查每行状态。名称重复、品牌不符或图片缺失时会明确提示。
@@ -21,6 +21,6 @@ Ulefone / RugOne APK 批量生成工具
 - 生成的 APK 使用测试签名，用于门店展示机侧载安装。
 
 注意：
-- 请保持 APK生成工具.exe、android-tools、template 和 logos 在同一目录中。
+- 请保持 Ulefone_APK_Builder.exe、android-tools、template 和 logos 在同一目录中。
 - 不要只复制 EXE，否则无法编译 Android APK。
 - 首次构建可能较慢，后续构建会更快。

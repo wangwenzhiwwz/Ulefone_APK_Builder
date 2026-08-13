@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         google(); mavenCentral()
     }
 }
-rootProject.name = "RetailShowcase"
+rootProject.name = "UlefoneAPKBuilder"
 include(":app")

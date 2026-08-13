@@ -1,4 +1,4 @@
-# Retail Showcase APK Builder
+# Ulefone_APK_Builder
 
 一款面向门店展示设备的 Windows 批量 APK 生成工具。导入产品图片后，可以为每个型号自动生成独立名称、品牌图标、安装包名和屏幕方向的 Android 展示应用。
 
@@ -53,7 +53,7 @@ dotnet publish .\ApkBuilder.csproj `
 运行时需要在程序旁放置以下目录：
 
 ```text
-APK生成工具.exe
+Ulefone_APK_Builder.exe
 android-tools/
   gradle/
   jdk/

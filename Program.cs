@@ -84,7 +84,7 @@ internal sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "Retail Showcase APK Builder";
+        Text = "Ulefone APK Builder";
         AutoScaleMode = AutoScaleMode.None;
         Rectangle workArea = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1440, 1080);
         ClientSize = new Size(
@@ -116,7 +116,7 @@ internal sealed class MainForm : Form
         headerGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 29F));
         var brandHeader = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
         var appMark = new FluentAppMark { Location = new Point(0, 5), Size = new Size(40, 40) };
-        var title = new Label { Text = "Retail Showcase APK Builder", ForeColor = Color.FromArgb(22, 29, 41), Font = new Font("Segoe UI", 14F, FontStyle.Bold), AutoSize = true, Location = new Point(56, 8) };
+        var title = new Label { Text = "Ulefone APK Builder", ForeColor = Color.FromArgb(22, 29, 41), Font = new Font("Segoe UI", 14F, FontStyle.Bold), AutoSize = true, Location = new Point(56, 8) };
         headerTitleLabel = title;
         brandHeader.Controls.AddRange([appMark, title]);
         var headerActions = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = new Padding(0), Padding = new Padding(0) };
@@ -227,7 +227,7 @@ internal sealed class MainForm : Form
             headerLayout.ColumnStyles[1].Width = compactWidth ? 40F : 34.5F;
             headerLayout.ColumnStyles[2].Width = 29F;
         }
-        if (headerTitleLabel is not null) headerTitleLabel.Text = compactWidth ? "Retail Showcase" : "Retail Showcase APK Builder";
+        if (headerTitleLabel is not null) headerTitleLabel.Text = compactWidth ? "Ulefone Builder" : "Ulefone APK Builder";
 
         mainBodyLayout.ColumnStyles[0].Width = compactWidth ? 43F : mediumWidth ? 43.5F : 44F;
         mainBodyLayout.ColumnStyles[1].Width = 100F - mainBodyLayout.ColumnStyles[0].Width;
@@ -1934,7 +1934,7 @@ internal sealed class FluentAppMark : Control
     public FluentAppMark()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-        AccessibleName = "APK 生成工具图标";
+        AccessibleName = "Ulefone APK Builder 图标";
         AccessibleRole = AccessibleRole.Graphic;
     }
 
