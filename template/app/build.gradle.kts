@@ -3,6 +3,7 @@ plugins { id("com.android.application") }
 android {
     namespace = "com.ulefone.retailshowcase"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
     defaultConfig {
         applicationId = "__APPLICATION_ID__"
         minSdk = 23
