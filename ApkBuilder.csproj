@@ -8,7 +8,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationIcon>app-icon.ico</ApplicationIcon>
-    <AssemblyName>APK生成工具</AssemblyName>
+    <AssemblyName>Ulefone_APK_Builder</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="assets\app-icon.png" LogicalName="ApkBuilder.AppIcon.png" />
